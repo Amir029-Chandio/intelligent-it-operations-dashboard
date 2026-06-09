@@ -1,67 +1,106 @@
 import streamlit as st
 import pandas as pd
+import numpy as np
 import plotly.express as px
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
 
-from auth import login
-from utils.anomaly_detection import detect_anomalies
-from utils.alert_engine import alert_severity
+# ---------------- PAGE CONFIG ----------------
+st.set_page_config(page_title="AI AIOps Monitoring System", layout="wide")
 
-st.set_page_config(page_title="AIOps MonitorX PRO", layout="wide")
+st.title("🚀 AI-Powered AIOps Monitoring System")
+st.markdown("Real-time Network Monitoring + Incident Prediction + AI Insights")
 
-# LOGIN CHECK
-if not login():
-    st.warning("Please login to access dashboard")
-    st.stop()
+# ---------------- DATASET ----------------
+np.random.seed(42)
+n = 2000
 
-st.title("📡 AIOps MonitorX PRO Dashboard")
+df = pd.DataFrame({
+    "CPU_Usage": np.random.randint(10, 100, n),
+    "Memory_Usage": np.random.randint(20, 100, n),
+    "Latency_ms": np.random.randint(1, 300, n),
+    "Packet_Loss": np.random.uniform(0, 10, n),
+    "Bandwidth_Usage": np.random.randint(100, 1000, n)
+})
 
-# Load Data
-df = pd.read_csv("data/synthetic_it_infra.csv")
+df["Incident"] = (
+    (df["CPU_Usage"] > 85) |
+    (df["Memory_Usage"] > 90) |
+    (df["Latency_ms"] > 220) |
+    (df["Packet_Loss"] > 5)
+).astype(int)
 
-# AI Processing
-df = detect_anomalies(df)
-df["severity"] = df.apply(alert_severity, axis=1)
+# ---------------- MODEL ----------------
+X = df.drop("Incident", axis=1)
+y = df["Incident"]
 
-# KPIs
-col1, col2, col3, col4 = st.columns(4)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-col1.metric("CPU Avg", f"{df['cpu_usage'].mean():.1f}%")
-col2.metric("Memory Avg", f"{df['memory_usage'].mean():.1f}%")
-col3.metric("Anomalies", int(df["anomaly"].sum()))
-col4.metric("Critical Alerts", len(df[df["severity"] == "CRITICAL"]))
+model = RandomForestClassifier(n_estimators=100, random_state=42)
+model.fit(X_train, y_train)
 
-# ALERT TABLE
-st.subheader("🚨 Active Alerts")
-st.dataframe(df[df["severity"].isin(["HIGH", "CRITICAL"])].tail(20))
+# ---------------- SIDEBAR INPUT ----------------
+st.sidebar.header("📊 Live System Input")
 
-# CPU GRAPH
-fig1 = px.line(df, x="timestamp", y="cpu_usage", title="CPU Usage Trend")
-st.plotly_chart(fig1, use_container_width=True)
+cpu = st.sidebar.slider("CPU Usage", 0, 100, 50)
+memory = st.sidebar.slider("Memory Usage", 0, 100, 50)
+latency = st.sidebar.slider("Latency (ms)", 0, 300, 100)
+packet = st.sidebar.slider("Packet Loss (%)", 0.0, 10.0, 1.0)
+bandwidth = st.sidebar.slider("Bandwidth Usage", 100, 1000, 500)
 
-# MEMORY GRAPH
-fig2 = px.line(df, x="timestamp", y="memory_usage", title="Memory Usage Trend")
-st.plotly_chart(fig2, use_container_width=True)
+# ---------------- KPIs ----------------
+col1, col2, col3 = st.columns(3)
 
-# ANOMALY VISUAL
-fig3 = px.scatter(
-    df,
-    x="timestamp",
-    y="cpu_usage",
-    color=df["severity"],
-    title="AI Severity-Based Anomaly Detection"
-)
-st.plotly_chart(fig3, use_container_width=True)
+col1.metric("Total Logs", len(df))
+col2.metric("Active Incidents", int(df["Incident"].sum()))
+col3.metric("System Health", "Stable" if df["Incident"].mean() < 0.5 else "Risky")
 
-# NETWORK TOPOLOGY (SIMPLE SIMULATION)
-st.subheader("🌐 Network Topology (Simulated)")
-nodes = ["Router", "Switch", "Server-1", "Server-2", "Database"]
-edges = [
-    ("Router", "Switch"),
-    ("Switch", "Server-1"),
-    ("Switch", "Server-2"),
-    ("Server-1", "Database"),
-    ("Server-2", "Database")
-]
+st.divider()
 
-st.write("Nodes:", nodes)
-st.write("Connections:", edges)
+# ---------------- CHARTS ----------------
+c1, c2 = st.columns(2)
+
+with c1:
+    fig1 = px.histogram(df, x="CPU_Usage", title="CPU Distribution")
+    st.plotly_chart(fig1, use_container_width=True)
+
+with c2:
+    fig2 = px.histogram(df, x="Latency_ms", title="Latency Distribution")
+    st.plotly_chart(fig2, use_container_width=True)
+
+st.divider()
+
+# ---------------- PREDICTION ----------------
+st.subheader("🔮 Incident Prediction Engine")
+
+if st.button("Predict Incident"):
+
+    input_data = np.array([[cpu, memory, latency, packet, bandwidth]])
+    pred = model.predict(input_data)[0]
+
+    if pred == 1:
+        st.error("⚠ HIGH INCIDENT RISK DETECTED")
+    else:
+        st.success("✅ SYSTEM IS HEALTHY")
+
+# ---------------- ROOT CAUSE ----------------
+st.subheader("🧠 AI Root Cause Analysis")
+
+if cpu > 85:
+    st.warning("High CPU Usage detected → possible system overload")
+
+elif memory > 90:
+    st.warning("Memory exhaustion risk")
+
+elif latency > 220:
+    st.warning("Network congestion detected")
+
+elif packet > 5:
+    st.warning("Packet loss issue detected")
+
+else:
+    st.info("No critical issues detected")
+
+# ---------------- FOOTER ----------------
+st.markdown("---")
+st.markdown("💡 Built for AI Internship | Data Science + ML + AIOps Project")
